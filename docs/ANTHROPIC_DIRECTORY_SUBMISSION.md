@@ -54,7 +54,7 @@ Use this guide when submitting `Copprlab/coppr-plugin` at **[https://claude.ai/d
 
 ## 4. Reviewer Test Account & Smoke-Test Prompts
 
-Reviewers can create a free account at `https://copprlab.com/console/keys` (Google sign-in automatically grants **$2.00 free starter credit**), or use a dedicated reviewer API key provided in the submission notes (scoped with `parts:read` and `jobs:write`).
+Reviewers can create a free account at `https://copprlab.com/console/keys` (the first 100 accounts automatically receive **$2.00 free starter credit**), or use a dedicated reviewer API key provided in the submission notes (scoped with `parts:read` and `jobs:write`).
 
 ### Test Prompt 1 — Verified Component Lookup (`coppr_get_part`)
 > Look up `LMR16030` using Coppr and give me its verified operating input voltage range, VIN pin number, and active orderable part numbers with datasheet citations.
@@ -74,4 +74,4 @@ Reviewers can create a free account at `https://copprlab.com/console/keys` (Goog
 ### Test Prompt 4 — Missing API Key UX Verification
 > With `COPPR_API_KEY` unset, run `/coppr-part LMR16030`.
 
-**Expected behavior:** Server returns a clean, actionable tool error pointing directly to `https://copprlab.com/console/keys` (mentioning $2 free starter credit) with zero stack traces or crashes.
+**Expected behavior:** Server returns a clean, actionable tool error pointing directly to `https://copprlab.com/console/keys` (noting the $2 starter credit for the first 100 accounts) with zero stack traces or crashes.

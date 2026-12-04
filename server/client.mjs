@@ -111,7 +111,7 @@ function formatApiError(status, reason, rawDetail, retryAfter, apiKey) {
       message =
         reason === "revoked"
           ? `Authentication failed (401 revoked): this Coppr API key was revoked. Create a new key at ${CONSOLE_KEYS_URL}.`
-          : `Authentication failed (401 ${reason || "invalid"}): check your Coppr API key or create one at ${CONSOLE_KEYS_URL} (Google sign-in includes $2 free starter credit).`;
+          : `Authentication failed (401 ${reason || "invalid"}): check your Coppr API key or create one at ${CONSOLE_KEYS_URL} (first 100 accounts include $2 free starter credit).`;
       break;
     case 402:
       message = `Insufficient Coppr credits (402 ${reason || "insufficient_credits"}).${suffix} Check your credit balance at ${CONSOLE_USAGE_URL} or email support@copprlab.com to add credits.`;

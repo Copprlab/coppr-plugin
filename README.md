@@ -9,9 +9,9 @@ Verified electronic component specs, fail-closed datasheet parsing into KiCad li
 
 ---
 
-## Get an API Key ($2 Free Starter Credit)
+## Get an API Key ($2 Starter Credit — First 100 Accounts)
 
-1. Sign in with Google at **[copprlab.com/console/keys](https://copprlab.com/console/keys)** — new accounts include **$2.00 free starter credit**.
+1. Sign in with Google at **[copprlab.com/console/keys](https://copprlab.com/console/keys)** — the first 100 accounts include **$2.00 free starter credit**.
 2. Create an API key (`cpr_...`) with:
    - `parts:read` — catalogue lookup, parametric search, requirement validation, and reading PCB review results/visuals.
    - `jobs:write` — submitting datasheet parse jobs and PCB reviews.

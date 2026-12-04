@@ -30,7 +30,7 @@
     "api_key": {
       "type": "string",
       "title": "Coppr API Key",
-      "description": "Coppr Cloud API key (cpr_...) from https://copprlab.com/console/keys (Google sign-in includes $2 free starter credit). Optional if COPPR_API_KEY is already set in your environment or Coppr for KiCad config.",
+      "description": "Coppr Cloud API key (cpr_...) from https://copprlab.com/console/keys (first 100 accounts include $2 free starter credit). Optional if COPPR_API_KEY is already set in your environment or Coppr for KiCad config.",
       "sensitive": true
     }
   }

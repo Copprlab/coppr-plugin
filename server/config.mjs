@@ -233,7 +233,7 @@ export function missingApiKeyMessage() {
   return [
     "Coppr API key is not configured.",
     "",
-    `1. Create a free API key at ${CONSOLE_KEYS_URL} (Sign in with Google includes $2 free starter credit).`,
+    `1. Create an API key at ${CONSOLE_KEYS_URL} (first 100 accounts include $2 free starter credit).`,
     "2. Configure it in one of three ways:",
     "   - Claude Code plugin config: run `claude plugin configure coppr` and enter your `cpr_...` key.",
     "   - Environment variable: export `COPPR_API_KEY=\"cpr_...\"` before starting your client.",
