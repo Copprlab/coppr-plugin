@@ -122,7 +122,7 @@ test("MCP handshake, protocol negotiation, ping, and tools/list expose all 10 to
     });
     assert.equal(init.result.protocolVersion, "2025-03-26");
     assert.equal(init.result.serverInfo.name, "coppr");
-    assert.equal(init.result.serverInfo.version, "1.0.0");
+    assert.equal(init.result.serverInfo.version, "1.0.1");
 
     client.notify("notifications/initialized");
 
@@ -432,7 +432,7 @@ test("Error handling: missing API key, fallback config file, 401/402/403/429, HT
     //    AND verify even when the mock server echoes the key in its 401 detail, the MCP server redacts it!
     const cases = [
       { key: REVOKED_API_KEY, expectPattern: /401 revoked.*console\/keys/i },
-      { key: NO_CREDITS_KEY, expectPattern: /402 insufficient_credits.*\$1\.40/i },
+      { key: NO_CREDITS_KEY, expectPattern: /402 insufficient_credits.*\$1\.40.*copprlab\.com\/console\/usage/i },
       { key: NO_SCOPE_KEY, expectPattern: /403 insufficient_scope.*jobs:write/i },
       { key: RATE_LIMIT_KEY, expectPattern: /429 rate_limited.*42s/i },
     ];

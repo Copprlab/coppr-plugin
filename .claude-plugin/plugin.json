@@ -1,6 +1,6 @@
 {
   "name": "coppr",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Verified electronic component lookup, datasheet parsing into KiCad libraries, and automated pre-fabrication KiCad PCB design reviews powered by Coppr Cloud.",
   "author": {
     "name": "Coppr",

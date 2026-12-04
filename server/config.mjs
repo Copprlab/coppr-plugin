@@ -8,10 +8,10 @@ import os from "node:os";
 import path from "node:path";
 
 export const SERVER_NAME = "coppr";
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "1.0.1";
 export const DEFAULT_API_BASE_URL = "https://api.copprlab.com";
 export const CONSOLE_KEYS_URL = "https://copprlab.com/console/keys";
-export const CONSOLE_BILLING_URL = "https://copprlab.com/console/billing";
+export const CONSOLE_USAGE_URL = "https://copprlab.com/console/usage";
 export const PRIVACY_URL = "https://copprlab.com/privacy/";
 export const TERMS_URL = "https://copprlab.com/terms/";
 

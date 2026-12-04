@@ -6,8 +6,8 @@
 
 import crypto from "node:crypto";
 import {
-  CONSOLE_BILLING_URL,
   CONSOLE_KEYS_URL,
+  CONSOLE_USAGE_URL,
   SERVER_VERSION,
   missingApiKeyMessage,
   redactSecrets,
@@ -114,7 +114,7 @@ function formatApiError(status, reason, rawDetail, retryAfter, apiKey) {
           : `Authentication failed (401 ${reason || "invalid"}): check your Coppr API key or create one at ${CONSOLE_KEYS_URL} (Google sign-in includes $2 free starter credit).`;
       break;
     case 402:
-      message = `Insufficient Coppr credits (402 ${reason || "insufficient_credits"}).${suffix} Top up credits at ${CONSOLE_BILLING_URL} (or ${CONSOLE_KEYS_URL}).`;
+      message = `Insufficient Coppr credits (402 ${reason || "insufficient_credits"}).${suffix} Check your credit balance at ${CONSOLE_USAGE_URL} or email support@copprlab.com to add credits.`;
       break;
     case 403:
       message = `Permission denied (403 ${reason || "insufficient_scope"}).${suffix} Ensure your key has the required scope (parts:read / jobs:write) at ${CONSOLE_KEYS_URL}.`;
