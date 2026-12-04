@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+node_modules/
+coverage/
+.claude/*.local.md

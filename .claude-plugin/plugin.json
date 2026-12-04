@@ -1,0 +1,37 @@
+{
+  "name": "coppr",
+  "version": "1.0.0",
+  "description": "Verified electronic component lookup, datasheet parsing into KiCad libraries, and automated pre-fabrication KiCad PCB design reviews powered by Coppr Cloud.",
+  "author": {
+    "name": "Coppr",
+    "email": "support@copprlab.com",
+    "url": "https://copprlab.com"
+  },
+  "homepage": "https://copprlab.com",
+  "repository": "https://github.com/Copprlab/coppr-plugin",
+  "license": "MIT",
+  "icon": ".claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "api.copprlab.com"
+    ]
+  },
+  "keywords": [
+    "hardware",
+    "electronics",
+    "pcb",
+    "kicad",
+    "datasheet",
+    "components",
+    "eda",
+    "mcp"
+  ],
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Coppr API Key",
+      "description": "Coppr Cloud API key (cpr_...) from https://copprlab.com/console/keys (Google sign-in includes $2 free starter credit). Optional if COPPR_API_KEY is already set in your environment or Coppr for KiCad config.",
+      "sensitive": true
+    }
+  }
+}

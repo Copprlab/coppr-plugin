@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "coppr": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/index.mjs"
+      ],
+      "env": {
+        "COPPR_API_KEY": "${user_config.api_key}",
+        "COPPR_API_BASE_URL": "${COPPR_API_BASE_URL:-https://api.copprlab.com}"
+      }
+    }
+  }
+}
