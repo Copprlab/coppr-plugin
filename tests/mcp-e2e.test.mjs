@@ -112,7 +112,7 @@ function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-test("MCP handshake, protocol negotiation, ping, and tools/list expose all 10 tools", async () => {
+test("MCP handshake, protocol negotiation, ping, and tools/list expose all 13 tools", async () => {
   const client = new McpStdioClient();
   try {
     const init = await client.request("initialize", {
@@ -131,7 +131,7 @@ test("MCP handshake, protocol negotiation, ping, and tools/list expose all 10 to
 
     const listed = await client.request("tools/list");
     const tools = listed.result.tools;
-    assert.equal(tools.length, 10);
+    assert.equal(tools.length, 13);
 
     const names = tools.map((t) => t.name);
     assert.deepEqual(names, [
@@ -145,6 +145,9 @@ test("MCP handshake, protocol negotiation, ping, and tools/list expose all 10 to
       "coppr_get_pcb_review",
       "coppr_get_pcb_review_visual",
       "coppr_download_pcb_report",
+      "coppr_list_org_overrides",
+      "coppr_set_org_override",
+      "coppr_delete_org_override",
     ]);
 
     for (const tool of tools) {
@@ -165,7 +168,7 @@ test("MCP handshake, protocol negotiation, ping, and tools/list expose all 10 to
   }
 });
 
-test("End-to-end all 10 tools over stdio against local mock Coppr API", async () => {
+test("End-to-end all 13 tools over stdio against local mock Coppr API", async () => {
   const mock = await startMockCopprApi();
   const tmpDir = makeTempDir("coppr-mcp-e2e-");
   const client = new McpStdioClient({
@@ -381,6 +384,86 @@ test("End-to-end all 10 tools over stdio against local mock Coppr API", async ()
     });
     assert.equal(dupRes.isError, true);
     assert.match(dupRes.content[0].text, /already exists/i);
+
+    // 11. Org-scoped private part overrides: set -> list -> get_part overlay (with stale warning) -> delete
+    const setOvRes = await client.callTool("coppr_set_org_override", {
+      mpn: "LMR16030",
+      target_kind: "spec",
+      target_key: "electrical.switching_frequency",
+      override_value: { min: 200, max: 2200, unit: "kHz" },
+      cited_page: 7,
+      datasheet_quote: "Switching frequency adjustable from 200 kHz to 2.2 MHz via RT resistor",
+      reason: "Verified switching frequency range directly on datasheet p.7 Table 6.5",
+      resolved_by_label: "claude-code",
+      manufacturer: "Texas Instruments",
+      base_part_revision_id: 299, // older than rev 311 -> triggers STALE warning in coppr_get_part
+    });
+    assert.notEqual(setOvRes.isError, true);
+    assert.match(setOvRes.content[0].text, /ORG OVERRIDE/);
+    assert.match(setOvRes.content[0].text, /resolved by agent \(claude-code\)/);
+    const savedOverrideJson = JSON.parse(
+      setOvRes.content[0].text.slice(setOvRes.content[0].text.indexOf("{"))
+    );
+    assert.ok(savedOverrideJson.id);
+    assert.equal(savedOverrideJson.resolved_by_type, "agent");
+
+    // List all and filtered by MPN
+    const listAllOvRes = await client.callTool("coppr_list_org_overrides", {});
+    assert.notEqual(listAllOvRes.isError, true);
+    assert.match(listAllOvRes.content[0].text, /1 override\(s\)/);
+
+    const listMpnOvRes = await client.callTool("coppr_list_org_overrides", { mpn: "lmr16030" });
+    assert.notEqual(listMpnOvRes.isError, true);
+    assert.match(listMpnOvRes.content[0].text, /electrical\.switching_frequency/);
+
+    // coppr_get_part now prominently surfaces ORG OVERRIDE provenance + stale warning while preserving original status!
+    const partWithOvRes = await client.callTool("coppr_get_part", { mpn: "LMR16030" });
+    assert.notEqual(partWithOvRes.isError, true);
+    assert.match(partWithOvRes.content[0].text, /ORG OVERRIDE/);
+    assert.match(partWithOvRes.content[0].text, /p\. 7/);
+    assert.match(partWithOvRes.content[0].text, /STALE: saved against Cloud rev #299; current Cloud rev is #311/);
+    const overlaidPart = JSON.parse(
+      partWithOvRes.content[0].text.slice(partWithOvRes.content[0].text.indexOf("{"))
+    );
+    const fswFact = overlaidPart.facts.find((f) => f.key === "electrical.switching_frequency");
+    assert.equal(fswFact.status, "needs_review", "Coppr Cloud base status must remain untouched");
+    assert.equal(fswFact.effective_status, "org_override");
+
+    // Validation error checks on coppr_set_org_override (missing citation/quote/reason)
+    const badOvPage = await client.callTool("coppr_set_org_override", {
+      mpn: "LMR16030",
+      target_kind: "spec",
+      target_key: "electrical.switching_frequency",
+      override_value: { max: 2200 },
+      cited_page: 0,
+      datasheet_quote: "quote",
+      reason: "reason",
+    });
+    assert.equal(badOvPage.isError, true);
+    assert.match(badOvPage.content[0].text, /cited_page/i);
+
+    const badOvQuote = await client.callTool("coppr_set_org_override", {
+      mpn: "LMR16030",
+      target_kind: "spec",
+      target_key: "electrical.switching_frequency",
+      override_value: { max: 2200 },
+      cited_page: 7,
+      datasheet_quote: "   ",
+      reason: "reason",
+    });
+    assert.equal(badOvQuote.isError, true);
+    assert.match(badOvQuote.content[0].text, /datasheet_quote/i);
+
+    // Delete override and verify coppr_get_part returns clean base state
+    const delOvRes = await client.callTool("coppr_delete_org_override", {
+      mpn: "LMR16030",
+      override_id: savedOverrideJson.id,
+    });
+    assert.notEqual(delOvRes.isError, true);
+    assert.match(delOvRes.content[0].text, /Deleted private ORG OVERRIDE/);
+
+    const listAfterDel = await client.callTool("coppr_list_org_overrides", { mpn: "LMR16030" });
+    assert.match(listAfterDel.content[0].text, /0 override\(s\)/);
 
     // Zero API key leakage in stdout or stderr!
     assert.equal(client.allOutputText().includes(TEST_API_KEY), false, "API key leaked to stdout/stderr!");

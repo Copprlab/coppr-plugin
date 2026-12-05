@@ -7,15 +7,17 @@ description: Look up verified electronic component specifications, pinouts, rati
 
 Use the Coppr MCP tools to ground every hardware decision in page-cited datasheet facts instead of memory.
 
-## Core Rules
+## Core Rules & Two-Layer Trust Policy
 
-1. **Never fabricate or guess component facts.** Do not assume pin numbers, pin functions, absolute maximum ratings, operating ranges, thermal resistance, or package codes from memory—always query Coppr Cloud first.
-2. **Distinguish verification statuses clearly.** Every fact carries a status:
-   - `verified`: Confirmed against the cited datasheet page via deterministic code checks or independent dual-reader consensus.
+1. **Layer 1 — Global Coppr Cloud (`catalog.*`) is strictly deterministic; never fabricate or guess from memory.** Do not assume pin numbers, pin functions, absolute maximum ratings, operating ranges, thermal resistance, or package dimensions from memory—always query Coppr Cloud first with `coppr_get_part` or `coppr_search_parts`.
+2. **Distinguish verification statuses & provenance clearly.** Every fact or item carries its verification state:
+   - `verified`: Confirmed against the cited datasheet page via Coppr's deterministic code checks or independent dual-reader consensus.
    - `generic_verified`: Confirmed against a family/series source rather than an exact orderable variant datasheet.
-   - `needs_review`: Extracted and cited, but at least one check remains open—tell the user and quote the `printed` literal and conditions so they can double-check.
-   - `withheld`: Blocked by a fail-closed gate; never infer a replacement value.
-3. **Always cite provenance.** When reporting a spec or pinout, state the Coppr Cloud MPN, revision ID, canonical value with unit, key test conditions (`spec_type`, `test_condition`), and the `printed` datasheet literal when available.
+   - `needs_review`: Extracted and cited, but at least one deterministic check remains open—quote the `printed` literal, conditions, and open checks.
+   - `withheld`: Blocked by a fail-closed gate in global Coppr Cloud; never invent a value from memory.
+   - **`ORG OVERRIDE`** (`effective_status: "org_override"` / `org_overrides[]`): A **private, organization-scoped resolution** verified directly against the cited datasheet PDF page by a teammate or coding agent. Always distinguish `ORG OVERRIDE` from Coppr Cloud `verified`, report the `cited_page`, verbatim `datasheet_quote`, and resolver, and warn the user whenever `stale_against_cloud_revision: true` (Coppr Cloud later published a newer revision).
+3. **Layer 2 — Resolving `needs_review` or `withheld` items against the actual PDF.** When a needed spec, pin, package, or orderable is `needs_review` or `withheld`, you **ARE explicitly allowed** to inspect the actual datasheet PDF page yourself, verify the exact printed value/pin/geometry, patch the user's local KiCad project files (`.kicad_sym` / `.kicad_mod`), **and** save the page-cited resolution to the user's private org overlay with `coppr_set_org_override` (requiring `cited_page >= 1`, verbatim `datasheet_quote`, and `reason`). This syncs across devices, teammates, the KiCad Plugin, and MCP without ever mutating global Coppr Cloud. Use `coppr_list_org_overrides` to review active overrides and `coppr_delete_org_override` to revert one.
+4. **Always cite provenance.** When reporting a spec or pinout, state the Coppr Cloud MPN, revision ID, canonical value with unit, key test conditions (`spec_type`, `test_condition`), the `printed` datasheet literal, and whether it comes from Coppr Cloud (`verified`) or a private `ORG OVERRIDE`.
 
 ## Workflow
 

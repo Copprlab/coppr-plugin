@@ -106,11 +106,11 @@ Set `COPPR_API_BASE_URL` to override the API host (defaults to `https://api.copp
 
 ---
 
-## MCP Tools (10)
+## MCP Tools (13)
 
 | Tool | Endpoint | Description |
 | --- | --- | --- |
-| `coppr_get_part` | `GET /v1/parts` | Look up a verified component by MPN (specs, pinout, categories, orderables, citations). |
+| `coppr_get_part` | `GET /v1/parts` | Look up a verified component by MPN (specs, pinout, categories, orderables, citations, and private `ORG OVERRIDE` overlays). |
 | `coppr_search_parts` | `POST /v1/search` | Parametric component search by category and requirements with per-requirement evaluations. |
 | `coppr_validate_requirements` | `POST /v1/requirements/validate` | Validate fact keys, operators, and units against Coppr's canonical vocabulary. |
 | `coppr_parse_datasheet` | `POST /v1/jobs` | Submit a local PDF (`file_path`) or HTTPS PDF URL (`url`) to Coppr's 5-stage fail-closed parser. |
@@ -120,6 +120,9 @@ Set `COPPR_API_BASE_URL` to override the API host (defaults to `https://api.copp
 | `coppr_get_pcb_review` | `GET /v1/reviews/{id}/result` | Fetch compact tiered JSON (`coppr.pcb_review_api_result/1`) or Markdown brief + hosted Coppr Page URL. |
 | `coppr_get_pcb_review_visual` | `GET /v1/reviews/{id}/assets/{name}` | Fetch an annotated PCB overview or finding crop as a native MCP `image` content block. |
 | `coppr_download_pcb_report` | `GET /v1/reviews/{id}/report.*` | Download `report.md`, `report.pdf`, or `bundle.zip` locally. |
+| `coppr_list_org_overrides` | `GET /v1/overrides`, `GET /v1/parts/{mpn}/overrides` | List private organization-scoped datasheet overrides (optionally filtered by MPN). |
+| `coppr_set_org_override` | `PUT /v1/parts/{mpn}/overrides` | Save a page-cited private organization override (`cited_page`, verbatim `datasheet_quote`, `reason`) without mutating global Coppr Cloud. |
+| `coppr_delete_org_override` | `DELETE /v1/parts/{mpn}/overrides/{id}` | Delete a private organization override and restore Coppr Cloud's base status. |
 
 ---
 

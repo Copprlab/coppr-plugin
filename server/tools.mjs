@@ -1,5 +1,5 @@
 /**
- * The 10 Coppr MCP tool schemas and handlers.
+ * The 13 Coppr MCP tool schemas and handlers.
  */
 
 import crypto from "node:crypto";
@@ -14,6 +14,9 @@ import {
 } from "./zip.mjs";
 
 const SAFE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OVERRIDE_TARGET_KINDS = new Set(["spec", "pin", "package", "orderable"]);
+const OVERRIDE_RESOLVED_BY_TYPES = new Set(["user", "agent"]);
 const SAFE_ASSET_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(png|svg|jpg|jpeg|webp)$/i;
 const MAX_PDF_UPLOAD_BYTES = 40 * 1024 * 1024; // 40 MB (matches server limit)
 const MAX_ZIP_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB (matches server limit)
@@ -427,6 +430,125 @@ export const TOOL_DEFINITIONS = [
       openWorldHint: true,
     },
   },
+  {
+    name: "coppr_list_org_overrides",
+    title: "List Private Organization Part Overrides",
+    description:
+      "List private organization-scoped datasheet overrides saved for your team (GET /v1/overrides or GET /v1/parts/{mpn}/overrides). Optionally filter by MPN. Returns page-cited resolutions for specs, pins, packages, and orderables without ever mutating global Coppr Cloud.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        mpn: {
+          type: "string",
+          description: "Optional Manufacturer Part Number filter (case-insensitive, e.g. 'LMR16030'). Omit to list all org overrides.",
+        },
+      },
+    },
+    annotations: {
+      title: "List Private Organization Part Overrides",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: "coppr_set_org_override",
+    title: "Save Private Organization Part Override",
+    description:
+      "Create or update a private organization-scoped override for a needs_review or withheld spec, pin, package, or orderable (PUT /v1/parts/{mpn}/overrides) after inspecting the actual datasheet PDF page yourself. Requires cited_page (>= 1), a verbatim datasheet_quote, and a reason. Syncs across devices, teammates, KiCad Plugin, and MCP without ever mutating global Coppr Cloud.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["mpn", "target_kind", "target_key", "override_value", "cited_page", "datasheet_quote", "reason"],
+      properties: {
+        mpn: {
+          type: "string",
+          description: "Manufacturer Part Number (e.g. 'TPS54331DR', 'LMR16030').",
+        },
+        target_kind: {
+          type: "string",
+          enum: ["spec", "pin", "package", "orderable"],
+          description: "Target item category: 'spec', 'pin', 'package', or 'orderable'.",
+        },
+        target_key: {
+          type: "string",
+          description: "Canonical identifier: fact_key for 'spec', pin_number for 'pin', package_name/drawing_id for 'package', or ordering_code for 'orderable'.",
+        },
+        override_value: {
+          description: "Verified JSON value for the override (object, number, string, boolean, or array — e.g. {min: 510, typ: 570, max: 630, unit: 'kHz'} or {pin_name: 'VIN', electrical_type: 'power_in'}).",
+        },
+        cited_page: {
+          type: "integer",
+          minimum: 1,
+          description: "1-based datasheet page number where the printed value was verified.",
+        },
+        datasheet_quote: {
+          type: "string",
+          description: "Verbatim text quote from the cited datasheet page proving the override value.",
+        },
+        reason: {
+          type: "string",
+          description: "Concise engineering reason explaining why this override resolves the needs_review or withheld item.",
+        },
+        resolved_by_type: {
+          type: "string",
+          enum: ["agent", "user"],
+          default: "agent",
+          description: "Who verified the override against the PDF ('agent' by default, or 'user').",
+        },
+        resolved_by_label: {
+          type: "string",
+          description: "Optional human or agent identifier (e.g. 'claude-code', 'cursor', 'codex', or engineer email).",
+        },
+        manufacturer: {
+          type: "string",
+          description: "Optional component manufacturer name (e.g. 'Texas Instruments').",
+        },
+        base_part_revision_id: {
+          type: "integer",
+          minimum: 1,
+          description: "Optional Coppr Cloud part revision ID this override was created against (enables stale-revision detection if Cloud later publishes a newer revision).",
+        },
+      },
+    },
+    annotations: {
+      title: "Save Private Organization Part Override",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: "coppr_delete_org_override",
+    title: "Delete Private Organization Part Override",
+    description:
+      "Delete a private organization-scoped part override by UUID (DELETE /v1/parts/{mpn}/overrides/{override_id}), restoring Coppr Cloud's base verification status for that item.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["mpn", "override_id"],
+      properties: {
+        mpn: {
+          type: "string",
+          description: "Manufacturer Part Number the override belongs to.",
+        },
+        override_id: {
+          type: "string",
+          description: "UUID of the override to remove (from coppr_list_org_overrides or coppr_get_part).",
+        },
+      },
+    },
+    annotations: {
+      title: "Delete Private Organization Part Override",
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+  },
 ];
 
 function validateSafeId(id, fieldName) {
@@ -566,6 +688,26 @@ function jsonTextResult(header, payload) {
   return textResult(header ? `${header}\n\n${body}` : body);
 }
 
+function formatOrgOverrideLine(ov, cloudRevisionId = null) {
+  const kind = ov?.target_kind || "item";
+  const key = ov?.target_key || "?";
+  const page = ov?.cited_page ? `p. ${ov.cited_page}` : "page ?";
+  const actorType = ov?.resolved_by_type || "agent";
+  const actorLabel = ov?.resolved_by_label ? ` (${ov.resolved_by_label})` : "";
+  const quote = typeof ov?.datasheet_quote === "string" ? ov.datasheet_quote.trim().slice(0, 140) : "";
+  const reason = typeof ov?.reason === "string" ? ov.reason.trim().slice(0, 140) : "";
+  const stale = Boolean(ov?.stale_against_cloud_revision);
+  const staleTag = stale
+    ? ` [STALE: saved against Cloud rev #${ov?.base_part_revision_id ?? "?"}; current Cloud rev is #${cloudRevisionId ?? "?"}]`
+    : "";
+  const bits = [
+    `- [ORG OVERRIDE] ${kind} '${key}' (${page}) | resolved by ${actorType}${actorLabel}`,
+    quote ? `quote: "${quote}"` : "",
+    reason ? `reason: ${reason}` : "",
+  ].filter(Boolean);
+  return `${bits.join(" | ")}${staleTag}`;
+}
+
 async function handleGetPart(args, client) {
   const mpn = typeof args?.mpn === "string" ? args.mpn.trim() : "";
   if (!mpn) {
@@ -578,14 +720,24 @@ async function handleGetPart(args, client) {
     const st = f?.status || "unknown";
     statusCounts[st] = (statusCounts[st] || 0) + 1;
   }
-  const header = [
+  const overrides = Array.isArray(part.org_overrides) ? part.org_overrides : [];
+  const revId = part.revision?.id ?? null;
+  const headerLines = [
     `Verified Coppr Catalogue Part: ${part.mpn} (${part.manufacturer || "Unknown manufacturer"})`,
     part.description ? `Description: ${part.description}` : null,
-    `Revision: #${part.revision?.id ?? "?"} (${part.revision?.verification_status ?? "unknown"}) | Facts: ${facts.length} (${Object.entries(statusCounts).map(([k, v]) => `${v} ${k}`).join(", ") || "none"}) | Pins: ${(part.pins || []).length} | Orderables: ${(part.orderables || []).length}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-  return jsonTextResult(header, part);
+    `Revision: #${revId ?? "?"} (${part.revision?.verification_status ?? "unknown"}) | Facts: ${facts.length} (${Object.entries(statusCounts).map(([k, v]) => `${v} ${k}`).join(", ") || "none"}) | Pins: ${(part.pins || []).length} | Orderables: ${(part.orderables || []).length}`,
+  ].filter(Boolean);
+
+  if (overrides.length > 0) {
+    headerLines.push(
+      `ORG OVERRIDE (${overrides.length} private org override(s) active — distinct from Coppr Cloud 'verified'; original Cloud statuses preserved):`
+    );
+    for (const ov of overrides) {
+      headerLines.push(formatOrgOverrideLine(ov, revId));
+    }
+  }
+
+  return jsonTextResult(headerLines.join("\n"), part);
 }
 
 async function handleSearchParts(args, client) {
@@ -1154,6 +1306,112 @@ async function handleDownloadPcbReport(args, client) {
   );
 }
 
+async function handleListOrgOverrides(args, client) {
+  const mpn = typeof args?.mpn === "string" ? args.mpn.trim() : "";
+  const apiPath = mpn
+    ? `/v1/parts/${encodeURIComponent(mpn)}/overrides`
+    : "/v1/overrides";
+  const data = await client.requestJson("GET", apiPath);
+  const overrides = Array.isArray(data?.overrides) ? data.overrides : [];
+  const headerLines = [
+    `Private Org Overrides${mpn ? ` for ${mpn}` : ""}: ${data?.count ?? overrides.length} override(s) (private to your organization; global Coppr Cloud untouched).`,
+  ];
+  for (const ov of overrides) {
+    headerLines.push(formatOrgOverrideLine(ov));
+  }
+  return jsonTextResult(headerLines.join("\n"), data);
+}
+
+async function handleSetOrgOverride(args, client) {
+  const mpn = typeof args?.mpn === "string" ? args.mpn.trim() : "";
+  if (!mpn) {
+    throw new Error("mpn is required.");
+  }
+  const targetKind = typeof args?.target_kind === "string" ? args.target_kind.trim().toLowerCase() : "";
+  if (!OVERRIDE_TARGET_KINDS.has(targetKind)) {
+    throw new Error("target_kind must be one of 'spec', 'pin', 'package', or 'orderable'.");
+  }
+  const targetKey = typeof args?.target_key === "string" ? args.target_key.trim() : "";
+  if (!targetKey) {
+    throw new Error("target_key is required.");
+  }
+  if (args?.override_value === undefined || args?.override_value === null) {
+    throw new Error("override_value is required.");
+  }
+  const citedPage = args?.cited_page;
+  if (!Number.isInteger(citedPage) || citedPage < 1) {
+    throw new Error("cited_page must be an integer >= 1.");
+  }
+  const datasheetQuote = typeof args?.datasheet_quote === "string" ? args.datasheet_quote.trim() : "";
+  if (!datasheetQuote) {
+    throw new Error("datasheet_quote is required (verbatim text from the cited datasheet page).");
+  }
+  const reason = typeof args?.reason === "string" ? args.reason.trim() : "";
+  if (!reason) {
+    throw new Error("reason is required.");
+  }
+  const rawType = typeof args?.resolved_by_type === "string" && args.resolved_by_type.trim()
+    ? args.resolved_by_type.trim().toLowerCase()
+    : "agent";
+  if (!OVERRIDE_RESOLVED_BY_TYPES.has(rawType)) {
+    throw new Error("resolved_by_type must be 'agent' or 'user'.");
+  }
+
+  const payload = {
+    target_kind: targetKind,
+    target_key: targetKey,
+    override_value: args.override_value,
+    cited_page: citedPage,
+    datasheet_quote: datasheetQuote,
+    reason,
+    resolved_by_type: rawType,
+    ...(typeof args?.resolved_by_label === "string" && args.resolved_by_label.trim()
+      ? { resolved_by_label: args.resolved_by_label.trim() }
+      : {}),
+    ...(typeof args?.manufacturer === "string" && args.manufacturer.trim()
+      ? { manufacturer: args.manufacturer.trim() }
+      : {}),
+    ...(args?.base_part_revision_id !== undefined && args?.base_part_revision_id !== null
+      ? { base_part_revision_id: args.base_part_revision_id }
+      : {}),
+  };
+
+  if (
+    payload.base_part_revision_id !== undefined &&
+    (!Number.isInteger(payload.base_part_revision_id) || payload.base_part_revision_id < 1)
+  ) {
+    throw new Error("base_part_revision_id must be an integer >= 1 when provided.");
+  }
+
+  const saved = await client.requestJson(
+    "PUT",
+    `/v1/parts/${encodeURIComponent(mpn)}/overrides`,
+    { json: payload }
+  );
+  const header = [
+    `Saved Private ORG OVERRIDE for ${saved.mpn || mpn} (id=${saved.id}) — synced across your organization only; global Coppr Cloud unchanged.`,
+    formatOrgOverrideLine(saved),
+  ].join("\n");
+  return jsonTextResult(header, saved);
+}
+
+async function handleDeleteOrgOverride(args, client) {
+  const mpn = typeof args?.mpn === "string" ? args.mpn.trim() : "";
+  if (!mpn) {
+    throw new Error("mpn is required.");
+  }
+  const overrideId = typeof args?.override_id === "string" ? args.override_id.trim() : "";
+  if (!UUID_RE.test(overrideId)) {
+    throw new Error("override_id must be a valid UUID.");
+  }
+  const data = await client.requestJson(
+    "DELETE",
+    `/v1/parts/${encodeURIComponent(mpn)}/overrides/${encodeURIComponent(overrideId)}`
+  );
+  const header = `Deleted private ORG OVERRIDE ${overrideId} for ${mpn}. Coppr Cloud base status restored.`;
+  return jsonTextResult(header, data);
+}
+
 const HANDLERS = {
   coppr_get_part: handleGetPart,
   coppr_search_parts: handleSearchParts,
@@ -1165,6 +1423,9 @@ const HANDLERS = {
   coppr_get_pcb_review: handleGetPcbReview,
   coppr_get_pcb_review_visual: handleGetPcbReviewVisual,
   coppr_download_pcb_report: handleDownloadPcbReport,
+  coppr_list_org_overrides: handleListOrgOverrides,
+  coppr_set_org_override: handleSetOrgOverride,
+  coppr_delete_org_override: handleDeleteOrgOverride,
 };
 
 export function hasTool(name) {

@@ -117,7 +117,10 @@ function formatApiError(status, reason, rawDetail, retryAfter, apiKey) {
       message = `Insufficient Coppr credits (402 ${reason || "insufficient_credits"}).${suffix} Check your credit balance at ${CONSOLE_USAGE_URL} or email support@copprlab.com to add credits.`;
       break;
     case 403:
-      message = `Permission denied (403 ${reason || "insufficient_scope"}).${suffix} Ensure your key has the required scope (parts:read / jobs:write) at ${CONSOLE_KEYS_URL}.`;
+      message =
+        reason === "organization_required"
+          ? `Organization required (403 organization_required).${suffix} Use an organization-scoped Coppr API key from ${CONSOLE_KEYS_URL}.`
+          : `Permission denied (403 ${reason || "insufficient_scope"}).${suffix} Ensure your key has the required scope (parts:read / jobs:write) at ${CONSOLE_KEYS_URL}.`;
       break;
     case 404:
       message = `Not found (404 ${reason || "not_found"}).${suffix}`;

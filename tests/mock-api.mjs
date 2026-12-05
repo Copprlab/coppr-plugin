@@ -5,6 +5,7 @@
  * and annotated PNG visual crops.
  */
 
+import crypto from "node:crypto";
 import http from "node:http";
 import zlib from "node:zlib";
 import { createZipBuffer, parseZipEntries } from "../server/zip.mjs";
@@ -160,6 +161,8 @@ export async function startMockCopprApi() {
   const requests = [];
   const jobs = new Map();
   const reviews = new Map();
+  const orgOverrides = new Map();
+  const MOCK_ORG_ID = "11111111-1111-4111-8111-111111111111";
   let jobCounter = 0;
   let reviewCounter = 0;
   const samplePng = createSamplePng(4, 3);
@@ -196,8 +199,8 @@ export async function startMockCopprApi() {
       bodyLength: bodyBuf.length,
     });
 
-    // Enforce Content-Length on POST just like service/app.py line 296!
-    if (req.method === "POST" && !/^\d+$/.test(String(req.headers["content-length"] || ""))) {
+    // Enforce Content-Length on POST and PUT just like service/app.py!
+    if ((req.method === "POST" || req.method === "PUT") && !/^\d+$/.test(String(req.headers["content-length"] || ""))) {
       return sendJson(res, 411, {
         detail: "a request body needs its Content-Length",
         reason: "length_required",
@@ -244,10 +247,144 @@ export async function startMockCopprApi() {
       });
     }
 
+    // GET /v1/overrides
+    if (req.method === "GET" && pathname === "/v1/overrides") {
+      const mpnFilter = (urlObj.searchParams.get("mpn") || "").trim().toUpperCase();
+      const rows = Array.from(orgOverrides.values()).filter(
+        (o) => !mpnFilter || o.mpn.toUpperCase() === mpnFilter
+      );
+      return sendJson(res, 200, {
+        organization_id: MOCK_ORG_ID,
+        mpn: mpnFilter || null,
+        overrides: rows,
+        count: rows.length,
+      });
+    }
+
+    // GET /v1/parts/:mpn/overrides
+    const partOverridesListMatch = /^\/v1\/parts\/([^/]+)\/overrides$/.exec(pathname);
+    if (req.method === "GET" && partOverridesListMatch) {
+      const mpn = decodeURIComponent(partOverridesListMatch[1]).trim();
+      const rows = Array.from(orgOverrides.values()).filter(
+        (o) => o.mpn.toUpperCase() === mpn.toUpperCase()
+      );
+      return sendJson(res, 200, {
+        organization_id: MOCK_ORG_ID,
+        mpn,
+        overrides: rows,
+        count: rows.length,
+      });
+    }
+
+    // PUT /v1/parts/:mpn/overrides
+    if (req.method === "PUT" && partOverridesListMatch) {
+      const mpn = decodeURIComponent(partOverridesListMatch[1]).trim();
+      const payload = JSON.parse(bodyBuf.toString("utf8"));
+      if (
+        !["spec", "pin", "package", "orderable"].includes(String(payload.target_kind || "").toLowerCase()) ||
+        !String(payload.target_key || "").trim() ||
+        payload.override_value === undefined ||
+        payload.override_value === null ||
+        !Number.isInteger(payload.cited_page) ||
+        payload.cited_page < 1 ||
+        !String(payload.datasheet_quote || "").trim() ||
+        !String(payload.reason || "").trim()
+      ) {
+        return sendJson(res, 422, { detail: "invalid override payload", reason: "invalid_parameters" });
+      }
+      const key = `${mpn.toUpperCase()}|${payload.target_kind.toLowerCase()}|${payload.target_key.trim()}`;
+      const existing = orgOverrides.get(key);
+      const nowIso = "2026-12-05T06:00:00+00:00";
+      const record = {
+        id: existing ? existing.id : crypto.randomUUID(),
+        organization_id: MOCK_ORG_ID,
+        mpn,
+        manufacturer: payload.manufacturer ?? existing?.manufacturer ?? null,
+        base_part_revision_id: payload.base_part_revision_id ?? existing?.base_part_revision_id ?? null,
+        target_kind: payload.target_kind.toLowerCase(),
+        target_key: payload.target_key.trim(),
+        override_value: payload.override_value,
+        cited_page: payload.cited_page,
+        datasheet_quote: payload.datasheet_quote.trim(),
+        reason: payload.reason.trim(),
+        resolved_by_type: payload.resolved_by_type || "agent",
+        resolved_by_label: payload.resolved_by_label || "",
+        created_by_user_id: null,
+        created_at: existing ? existing.created_at : nowIso,
+        updated_at: nowIso,
+      };
+      orgOverrides.set(key, record);
+      return sendJson(res, 200, record);
+    }
+
+    // DELETE /v1/parts/:mpn/overrides/:id
+    const partOverrideDelMatch = /^\/v1\/parts\/([^/]+)\/overrides\/([^/]+)$/.exec(pathname);
+    if (req.method === "DELETE" && partOverrideDelMatch) {
+      const mpn = decodeURIComponent(partOverrideDelMatch[1]).trim();
+      const overrideId = decodeURIComponent(partOverrideDelMatch[2]).trim();
+      for (const [k, row] of orgOverrides.entries()) {
+        if (row.mpn.toUpperCase() === mpn.toUpperCase() && row.id === overrideId) {
+          orgOverrides.delete(k);
+          return sendJson(res, 200, { deleted: true, id: overrideId });
+        }
+      }
+      return sendJson(res, 404, { detail: "override not found", reason: "not_found" });
+    }
+
     // GET /v1/parts
     if (req.method === "GET" && pathname === "/v1/parts") {
       const mpn = urlObj.searchParams.get("mpn") || "";
       if (mpn === "LMR16030") {
+        const revId = 311;
+        const matchedOverrides = Array.from(orgOverrides.values())
+          .filter((o) => o.mpn.toUpperCase() === "LMR16030")
+          .map((o) => ({
+            ...o,
+            stale_against_cloud_revision:
+              o.base_part_revision_id !== null &&
+              o.base_part_revision_id !== undefined &&
+              Number(o.base_part_revision_id) !== revId,
+          }));
+        const byTarget = new Map(
+          matchedOverrides.map((o) => [`${o.target_kind}|${o.target_key.toLowerCase()}`, o])
+        );
+        const facts = [
+          {
+            key: "electrical.input_voltage.operating",
+            kind: "quantity",
+            min: 4.3,
+            typ: null,
+            max: 60,
+            unit: "V",
+            value: null,
+            status: "verified",
+            printed: "Input voltage range: 4.3 V to 60 V",
+            conditions: { spec_type: "recommended_operating_condition" },
+          },
+          {
+            key: "electrical.switching_frequency",
+            kind: "quantity",
+            min: 200000,
+            typ: null,
+            max: 2200000,
+            unit: "Hz",
+            value: null,
+            status: "needs_review",
+            printed: "fSW adjustable 200 kHz to 2.2 MHz",
+            conditions: { spec_type: "electrical_characteristics" },
+          },
+        ].map((f) => {
+          const ov = byTarget.get(`spec|${f.key.toLowerCase()}`);
+          return ov ? { ...f, org_override: ov, effective_status: "org_override" } : f;
+        });
+        const pins = [
+          { pin_number: "2", pin_name: "VIN", electrical_type: "power_in", signal_roles: ["power"] },
+          { pin_number: "7", pin_name: "GND", electrical_type: "power_in", signal_roles: ["ground"] },
+        ].map((p) => {
+          const ov = byTarget.get(`pin|${p.pin_number.toLowerCase()}`);
+          return ov ? { ...p, org_override: ov, effective_status: "org_override" } : p;
+        });
+
         return sendJson(res, 200, {
           mpn: "LMR16030",
           manufacturer: "Texas Instruments",
@@ -255,7 +392,7 @@ export async function startMockCopprApi() {
           description: "LMR16030 SIMPLE SWITCHER 60-V, 3-A Step-Down Converter",
           lifecycle_status: "active",
           revision: {
-            id: 311,
+            id: revId,
             label: "rev-2026-11",
             published_at: "2026-11-02T07:07:04+00:00",
             verification_status: "verified",
@@ -267,27 +404,12 @@ export async function startMockCopprApi() {
               verification_status: "verified",
             },
           ],
-          facts: [
-            {
-              key: "electrical.input_voltage.operating",
-              kind: "quantity",
-              min: 4.3,
-              typ: null,
-              max: 60,
-              unit: "V",
-              value: null,
-              status: "verified",
-              printed: "Input voltage range: 4.3 V to 60 V",
-              conditions: { spec_type: "recommended_operating_condition" },
-            },
-          ],
-          pins: [
-            { pin_number: "2", pin_name: "VIN", electrical_type: "power_in", signal_roles: ["power"] },
-            { pin_number: "7", pin_name: "GND", electrical_type: "power_in", signal_roles: ["ground"] },
-          ],
+          facts,
+          pins,
           orderables: [
             { code: "LMR16030PDDA", package_code: "DDA", lifecycle: "active", temperature_grade: "-40 to 125" },
           ],
+          org_overrides: matchedOverrides,
         });
       }
       return sendJson(res, 404, { detail: `no published part '${mpn}'`, reason: "not_found" });
